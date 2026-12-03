@@ -2,16 +2,42 @@ import React from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import Register from './pages/Register';
 import Login from './pages/Login';
+import Dashboard from './pages/Dashboard';
+import ProtectedRoute from './components/ProtectedRoute';
+import { useAuth } from './context/AuthContext';
 import './App.css';
 
 function App() {
+  const { isAuthenticated } = useAuth();
+
   return (
     <div className="App">
       <h1>Dating App</h1>
       <Routes>
-        <Route path="/" element={<Navigate to="/register" />} />
-        <Route path="/register" element={<Register />} />
-        <Route path="/login" element={<Login />} />
+        {/* Redirect root based on auth state */}
+        <Route 
+          path="/" 
+          element={<Navigate to={isAuthenticated ? "/dashboard" : "/login"} />} 
+        />
+
+        {/* Public routes that should redirect if logged in */}
+        <Route 
+          path="/login" 
+          element={isAuthenticated ? <Navigate to="/dashboard" /> : <Login />} 
+        />
+        <Route 
+          path="/register" 
+          element={isAuthenticated ? <Navigate to="/dashboard" /> : <Register />} 
+        />
+
+        {/* Protected Routes */}
+        <Route element={<ProtectedRoute />}>
+          <Route path="/dashboard" element={<Dashboard />} />
+          {/* Future protected routes can be added here, e.g., /profile, /chat */}
+        </Route>
+
+        {/* Fallback for unmatched routes */}
+        <Route path="*" element={<Navigate to="/" />} />
       </Routes>
     </div>
   );
