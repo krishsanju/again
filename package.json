@@ -1,0 +1,16 @@
+{
+  "name": "dating-app",
+  "version": "1.0.0",
+  "description": "Monorepo for the office Dating App",
+  "private": true,
+  "workspaces": [
+    "frontend",
+    "backend"
+  ],
+  "scripts": {
+    "test": "echo "Error: no test specified" && exit 1"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC"
+}
