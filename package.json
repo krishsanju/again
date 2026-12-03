@@ -1,0 +1,11 @@
+{
+  "name": "dating-app-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "backend",
+    "frontend"
+  ],
+  "description": "Office Dating App",
+  "scripts": {}
+}
