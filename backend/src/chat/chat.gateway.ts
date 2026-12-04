@@ -6,6 +6,7 @@ import {
   ConnectedSocket,
   OnGatewayConnection,
   OnGatewayDisconnect,
+  OnGatewayInit,
 } from '@nestjs/websockets';
 import { Server, Socket } from 'socket.io';
 import { Logger, UseGuards, ValidationPipe } from '@nestjs/common';
@@ -21,17 +22,37 @@ import { ChatService } from './chat.service';
     origin: '*', // In a real app, restrict this to the frontend URL
   },
 })
-export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
+export class ChatGateway
+  implements OnGatewayInit, OnGatewayConnection, OnGatewayDisconnect
+{
   @WebSocketServer()
   server: Server;
 
   private readonly logger = new Logger(ChatGateway.name);
 
-  constructor(private readonly chatService: ChatService) {}
+  constructor(
+    private readonly chatService: ChatService,
+    private readonly wsAuthGuard: WsAuthGuard,
+  ) {}
+
+  afterInit(server: Server) {
+    server.use(async (client: Socket, next) => {
+      try {
+        await this.wsAuthGuard.authenticateClient(client);
+        next();
+      } catch (error) {
+        next(error instanceof Error ? error : new Error('Unauthorized'));
+      }
+    });
+  }
 
   handleConnection(client: Socket) {
-    const user: User = client['user'];
-    this.logger.log(`Client connected: ${client.id} (User: ${user.email})`);
+    const user: User | undefined = client['user'];
+    if (user) {
+      this.logger.log(`Client connected: ${client.id} (User: ${user.email})`);
+    } else {
+      this.logger.log(`Client connected: ${client.id}`);
+    }
   }
 
   handleDisconnect(client: Socket) {

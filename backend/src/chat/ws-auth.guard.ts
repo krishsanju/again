@@ -15,11 +15,25 @@ export class WsAuthGuard implements CanActivate {
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const client: Socket = context.switchToWs().getClient<Socket>();
+    try {
+      await this.authenticateClient(client);
+      return true;
+    } catch (error) {
+      throw new WsException(
+        error instanceof Error ? error.message : 'Unauthorized',
+      );
+    }
+  }
+
+  /**
+   * Verifies the Socket.IO handshake JWT and attaches the authenticated user to the socket.
+   */
+  async authenticateClient(client: Socket): Promise<void> {
     const token = client.handshake.auth?.token;
 
     if (!token) {
       this.logger.warn('No token provided');
-      throw new WsException('Unauthorized: No token provided');
+      throw new Error('Unauthorized: No token provided');
     }
 
     try {
@@ -27,15 +41,20 @@ export class WsAuthGuard implements CanActivate {
       const user = await this.usersService.findByEmail(payload.email);
 
       if (!user) {
-        throw new WsException('Unauthorized: User not found');
+        throw new Error('Unauthorized: User not found');
       }
-      
+
       // Attach user to the socket object for later use
       client['user'] = user;
-      return true;
     } catch (error) {
-      this.logger.error(`Authentication error: ${error.message}`);
-      throw new WsException(`Unauthorized: ${error.message}`);
+      const message =
+        error instanceof Error ? error.message : 'Authentication failed';
+      if (message.startsWith('Unauthorized:')) {
+        this.logger.error(message);
+        throw error instanceof Error ? error : new Error(message);
+      }
+      this.logger.error(`Authentication error: ${message}`);
+      throw new Error(`Unauthorized: ${message}`);
     }
   }
 }

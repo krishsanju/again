@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import profileService from '../services/profileService';
+import Avatar from '../components/Avatar';
 import './IndividualProfile.css';
 
 function IndividualProfile() {
@@ -33,57 +34,98 @@ function IndividualProfile() {
   };
 
   if (loading) {
-    return <div>Loading profile...</div>;
+    return (
+      <div className="page-loader">
+        <div className="spinner" />
+        <span>Loading profile...</span>
+      </div>
+    );
   }
 
   if (error) {
-    return <div style={{ color: 'red' }}>Error: {error}</div>;
+    return (
+      <div className="profile-view-wrapper">
+        <Link to="/directory" className="back-link">
+          ← Back to Directory
+        </Link>
+        <div className="alert alert-error">{error}</div>
+      </div>
+    );
   }
 
   if (!profile) {
-    return <div>Profile not found.</div>;
+    return (
+      <div className="profile-view-wrapper">
+        <Link to="/directory" className="back-link">
+          ← Back to Directory
+        </Link>
+        <div className="alert alert-error">Profile not found.</div>
+      </div>
+    );
   }
 
+  const displayName = profile.display_name || 'Unnamed User';
+
   return (
-    <div className="profile-view-container">
-      <div className="profile-header">
-        <div className="profile-picture-large"></div>
-        <div className="profile-header-info">
-          <h2>{profile.display_name || 'Unnamed User'}</h2>
-          <button className="chat-button" onClick={handleStartChat}>Start Chat</button>
-        </div>
-      </div>
+    <div className="profile-view-wrapper">
+      <Link to="/directory" className="back-link">
+        ← Back to Directory
+      </Link>
 
-      {profile.bio && (
-        <div className="profile-section">
-          <h3>Bio</h3>
-          <p>{profile.bio}</p>
-        </div>
-      )}
+      <article className="profile-view-card">
+        <div className="profile-cover" aria-hidden="true" />
 
-      {profile.work && (
-        <div className="profile-section">
-          <h3>Work</h3>
-          <p>{profile.work}</p>
-        </div>
-      )}
+        <div className="profile-view-body">
+          <div className="profile-header">
+            <div className="profile-header-left">
+              <Avatar name={displayName} seed={profile.user_id || userId} size="xl" />
+              <div className="profile-header-info">
+                <h1>{displayName}</h1>
+                {profile.work && <p className="profile-work-role">{profile.work}</p>}
+              </div>
+            </div>
 
-      {profile.interests && profile.interests.length > 0 && (
-        <div className="profile-section">
-          <h3>Interests</h3>
-          <ul className="interests-list">
-            {profile.interests.map((interest, index) => (
-              <li key={index} className="interest-tag">
-                {interest}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+            <button type="button" className="btn btn-primary" onClick={handleStartChat}>
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+              </svg>
+              Start Encrypted Chat
+            </button>
+          </div>
 
-      <div className="profile-navigation">
-        <Link to="/directory">Back to Directory</Link>
-      </div>
+          <div className="profile-sections">
+            <section className="profile-section">
+              <h2>About</h2>
+              <p className={!profile.bio ? 'is-muted' : ''}>
+                {profile.bio || 'This user has not added a bio yet.'}
+              </p>
+            </section>
+
+            {profile.interests && profile.interests.length > 0 && (
+              <section className="profile-section">
+                <h2>Interests</h2>
+                <ul className="interests-list">
+                  {profile.interests.map((interest, index) => (
+                    <li key={index} className="interest-pill">
+                      {interest}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+          </div>
+        </div>
+      </article>
     </div>
   );
 }

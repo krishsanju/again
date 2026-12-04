@@ -6,8 +6,12 @@ const ProtectedRoute = () => {
   const { isAuthenticated, loading } = useAuth();
 
   if (loading) {
-    // You can add a loading spinner here if you want
-    return <div>Loading...</div>;
+    return (
+      <div className="page-loader">
+        <div className="spinner" />
+        <span>Checking your session...</span>
+      </div>
+    );
   }
 
   return isAuthenticated ? <Outlet /> : <Navigate to="/login" replace />;

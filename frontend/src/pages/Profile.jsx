@@ -1,15 +1,20 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import profileService from '../services/profileService';
+import Avatar from '../components/Avatar';
+import { useAuth } from '../context/AuthContext';
+import './Profile.css';
 
 function Profile() {
+  const { user } = useAuth();
   const [profile, setProfile] = useState({
     display_name: '',
     bio: '',
-    interests: '', // Stored as a comma-separated string for the input
+    interests: '',
     work: '',
   });
   const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
@@ -26,7 +31,7 @@ function Profile() {
         });
       } catch (err) {
         if (err.response && err.response.status === 404) {
-          // Profile doesn't exist yet, which is fine. The form will be empty.
+          // Profile doesn't exist yet; empty form is expected.
         } else {
           setError('Failed to load profile data.');
         }
@@ -37,6 +42,13 @@ function Profile() {
 
     fetchProfile();
   }, []);
+
+  const parsedInterests = useMemo(() => {
+    return profile.interests
+      .split(',')
+      .map((item) => item.trim())
+      .filter(Boolean);
+  }, [profile.interests]);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -50,91 +62,169 @@ function Profile() {
     e.preventDefault();
     setError('');
     setSuccess('');
-    setLoading(true);
+    setSaving(true);
 
     try {
-      // Convert interests string to array, trimming whitespace and removing empty strings
-      const interestsArray = profile.interests.split(',').map(item => item.trim()).filter(item => item);
-      
       const profileData = {
         ...profile,
-        interests: interestsArray,
+        interests: parsedInterests,
       };
 
       await profileService.updateProfile(profileData);
-      setSuccess('Profile updated successfully!');
+      setSuccess('Profile saved! Your updates are now visible in the directory.');
     } catch (err) {
       const errorMessage = err.response?.data?.message || 'Failed to update profile.';
       const displayError = Array.isArray(errorMessage) ? errorMessage.join(', ') : errorMessage;
       setError(displayError);
     } finally {
-      setLoading(false);
+      setSaving(false);
     }
   };
 
-  if (loading && !success && !error) { // Show loading only on initial fetch
-    return <div>Loading profile...</div>;
+  if (loading) {
+    return (
+      <div className="page-loader">
+        <div className="spinner" />
+        <span>Loading your profile...</span>
+      </div>
+    );
   }
 
+  const previewName = profile.display_name.trim() || 'Your Name';
+
   return (
-    <div>
-      <h2>My Profile</h2>
-      <p>Create or update your profile information.</p>
-      <form onSubmit={handleSubmit} style={{ maxWidth: '500px', margin: '0 auto', textAlign: 'left' }}>
-        <div style={{ marginBottom: '1rem' }}>
-          <label htmlFor="display_name" style={{ display: 'block', marginBottom: '0.5rem' }}>Display Name</label>
-          <input
-            type="text"
-            id="display_name"
-            name="display_name"
-            value={profile.display_name}
-            onChange={handleChange}
-            style={{ width: '100%', padding: '0.5rem' }}
-          />
+    <div className="my-profile-page">
+      <div className="my-profile-header">
+        <div>
+          <h1 className="my-profile-title">My Profile</h1>
+          <p className="my-profile-subtitle">
+            Share who you are and what you love—this is how colleagues find you in the directory.
+          </p>
         </div>
-        <div style={{ marginBottom: '1rem' }}>
-          <label htmlFor="bio" style={{ display: 'block', marginBottom: '0.5rem' }}>Bio</label>
-          <textarea
-            id="bio"
-            name="bio"
-            value={profile.bio}
-            onChange={handleChange}
-            rows="4"
-            style={{ width: '100%', padding: '0.5rem' }}
-          />
-        </div>
-        <div style={{ marginBottom: '1rem' }}>
-          <label htmlFor="work" style={{ display: 'block', marginBottom: '0.5rem' }}>Work</label>
-          <input
-            type="text"
-            id="work"
-            name="work"
-            value={profile.work}
-            onChange={handleChange}
-            style={{ width: '100%', padding: '0.5rem' }}
-          />
-        </div>
-        <div style={{ marginBottom: '1rem' }}>
-          <label htmlFor="interests" style={{ display: 'block', marginBottom: '0.5rem' }}>Interests (comma-separated)</label>
-          <input
-            type="text"
-            id="interests"
-            name="interests"
-            value={profile.interests}
-            onChange={handleChange}
-            placeholder="e.g., coding, hiking, music"
-            style={{ width: '100%', padding: '0.5rem' }}
-          />
-        </div>
-        <button type="submit" disabled={loading} style={{ width: '100%', padding: '0.75rem' }}>
-          {loading ? 'Saving...' : 'Save Profile'}
-        </button>
-      </form>
-      {error && <p style={{ color: 'red', marginTop: '1rem', textAlign: 'center' }}>{error}</p>}
-      {success && <p style={{ color: 'green', marginTop: '1rem', textAlign: 'center' }}>{success}</p>}
-      <p style={{ marginTop: '2rem', textAlign: 'center' }}>
-        <Link to="/dashboard">Back to Dashboard</Link>
-      </p>
+        <Link to="/directory" className="btn btn-secondary">
+          View Directory
+        </Link>
+      </div>
+
+      <div className="my-profile-layout">
+        <form onSubmit={handleSubmit} className="my-profile-form-card">
+          <div className="form-field">
+            <label htmlFor="display_name" className="form-label">
+              Display Name
+            </label>
+            <input
+              type="text"
+              id="display_name"
+              name="display_name"
+              className="form-input"
+              value={profile.display_name}
+              onChange={handleChange}
+              placeholder="e.g., Alex Morgan"
+            />
+          </div>
+
+          <div className="form-field">
+            <label htmlFor="work" className="form-label">
+              Role / Team
+            </label>
+            <input
+              type="text"
+              id="work"
+              name="work"
+              className="form-input"
+              value={profile.work}
+              onChange={handleChange}
+              placeholder="e.g., Product Designer • Design Systems"
+            />
+          </div>
+
+          <div className="form-field">
+            <label htmlFor="bio" className="form-label">
+              Bio
+            </label>
+            <textarea
+              id="bio"
+              name="bio"
+              className="form-textarea"
+              value={profile.bio}
+              onChange={handleChange}
+              rows="4"
+              placeholder="Tell people a little about yourself, weekend hobbies, or favorite coffee spot..."
+            />
+          </div>
+
+          <div className="form-field">
+            <label htmlFor="interests" className="form-label">
+              Interests
+            </label>
+            <input
+              type="text"
+              id="interests"
+              name="interests"
+              className="form-input"
+              value={profile.interests}
+              onChange={handleChange}
+              placeholder="e.g., hiking, pour-over coffee, indie music, photography"
+            />
+            <span className="form-hint">Separate interests with commas.</span>
+            {parsedInterests.length > 0 && (
+              <div className="interests-preview-list">
+                {parsedInterests.map((interest, idx) => (
+                  <span key={`${interest}-${idx}`} className="interest-pill">
+                    {interest}
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {error && (
+            <div className="alert alert-error my-profile-alert" role="alert">
+              <span>{error}</span>
+            </div>
+          )}
+          {success && (
+            <div className="alert alert-success my-profile-alert" role="status">
+              <span>{success}</span>
+            </div>
+          )}
+
+          <div className="my-profile-actions">
+            <button type="submit" className="btn btn-primary" disabled={saving}>
+              {saving ? 'Saving changes...' : 'Save Profile'}
+            </button>
+          </div>
+        </form>
+
+        <aside className="my-profile-preview" aria-label="Directory card preview">
+          <span className="preview-label">Live Directory Preview</span>
+          <div className="preview-card">
+            <div className="preview-card-top">
+              <Avatar name={previewName} seed={user?.sub || previewName} size="lg" />
+              <div className="preview-card-heading">
+                <h3>{previewName}</h3>
+                <p>{profile.work.trim() || 'Your role or team'}</p>
+              </div>
+            </div>
+
+            <p className={`preview-card-bio ${!profile.bio.trim() ? 'is-placeholder' : ''}`}>
+              {profile.bio.trim() || 'Your bio will appear here once you add a short introduction.'}
+            </p>
+
+            <div className="preview-card-tags">
+              {parsedInterests.length > 0 ? (
+                parsedInterests.slice(0, 4).map((interest, idx) => (
+                  <span key={`${interest}-${idx}`} className="interest-pill">
+                    {interest}
+                  </span>
+                ))
+              ) : (
+                <span className="preview-empty-tags">Add interests to highlight what you enjoy</span>
+              )}
+            </div>
+          </div>
+        </aside>
+      </div>
     </div>
   );
 }

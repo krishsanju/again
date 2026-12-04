@@ -1,6 +1,25 @@
-import React, { createContext, useState, useContext, useEffect } from 'react';
+import React, { createContext, useState, useContext, useEffect, useMemo } from 'react';
 
 const AuthContext = createContext(null);
+
+const parseJwtPayload = (token) => {
+  if (!token || typeof token !== 'string') return null;
+  try {
+    const parts = token.split('.');
+    if (parts.length < 2) return null;
+    const base64Url = parts[1];
+    const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
+    const jsonPayload = decodeURIComponent(
+      atob(base64)
+        .split('')
+        .map((c) => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
+        .join('')
+    );
+    return JSON.parse(jsonPayload);
+  } catch {
+    return null;
+  }
+};
 
 export const AuthProvider = ({ children }) => {
   const [token, setToken] = useState(localStorage.getItem('token'));
@@ -8,7 +27,6 @@ export const AuthProvider = ({ children }) => {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    // This effect ensures that the state is synchronized with localStorage on initial load.
     const storedToken = localStorage.getItem('token');
     if (storedToken) {
       setToken(storedToken);
@@ -16,6 +34,8 @@ export const AuthProvider = ({ children }) => {
     }
     setLoading(false);
   }, []);
+
+  const user = useMemo(() => parseJwtPayload(token), [token]);
 
   const login = (newToken) => {
     localStorage.setItem('token', newToken);
@@ -31,13 +51,13 @@ export const AuthProvider = ({ children }) => {
 
   const value = {
     token,
+    user,
     isAuthenticated,
     loading,
     login,
     logout,
   };
 
-  // We don't render children until loading is false to prevent route flicker
   return (
     <AuthContext.Provider value={value}>
       {!loading && children}

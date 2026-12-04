@@ -2,7 +2,7 @@ import React, { createContext, useContext, useState, useEffect } from 'react';
 import { io } from 'socket.io-client';
 import { useAuth } from './AuthContext';
 
-const SocketContext = createContext();
+export const SocketContext = createContext();
 
 export const useSocket = () => {
   return useContext(SocketContext);

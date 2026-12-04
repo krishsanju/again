@@ -6,10 +6,11 @@ import { UsersModule } from '../users/users.module';
 import { Message } from './message.entity';
 import { ChatService } from './chat.service';
 import { ChatController } from './chat.controller';
+import { WsAuthGuard } from './ws-auth.guard';
 
 @Module({
   imports: [TypeOrmModule.forFeature([Message]), AuthModule, UsersModule],
-  providers: [ChatGateway, ChatService],
+  providers: [ChatGateway, ChatService, WsAuthGuard],
   controllers: [ChatController],
 })
 export class ChatModule {}

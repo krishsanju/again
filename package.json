@@ -8,7 +8,7 @@
     "frontend"
   ],
   "scripts": {
-    "dev": "concurrently "npm:dev --workspace=frontend" "npm:start:dev --workspace=backend"",
+    "dev": "concurrently \"npm:dev --workspace=frontend\" \"npm:start:dev --workspace=backend\"",
     "test": "npm test --workspaces"
   },
   "author": "",
