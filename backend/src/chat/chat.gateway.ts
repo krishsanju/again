@@ -46,9 +46,14 @@ export class ChatGateway
     });
   }
 
+  private getUserRoom(userId: string): string {
+    return `user:${userId}`;
+  }
+
   handleConnection(client: Socket) {
     const user: User | undefined = client['user'];
     if (user) {
+      client.join(this.getUserRoom(user.id));
       this.logger.log(`Client connected: ${client.id} (User: ${user.email})`);
     } else {
       this.logger.log(`Client connected: ${client.id}`);
@@ -83,20 +88,26 @@ export class ChatGateway
     const user: User = client['user'];
 
     // Persist the encrypted message to the database
-    await this.chatService.createMessage(
+    const savedMessage = await this.chatService.createMessage(
       user.id,
       payload.receiverId,
       payload.message,
     );
 
-    // Broadcast the message to other clients in the room.
-    // The sender's own client will handle displaying their sent message.
-    client.to(payload.room).emit('receiveMessage', {
-      senderId: user.id,
-      message: payload.message,
-      room: payload.room,
-      // The receiverId is not broadcast to prevent leaking info to others in the room
-    });
+    // Broadcast to both the conversation room and the receiver's personal room
+    // (Socket.IO deduplicates sockets present in both rooms) while excluding the sender.
+    this.server
+      .to(payload.room)
+      .to(this.getUserRoom(payload.receiverId))
+      .except(client.id)
+      .emit('receiveMessage', {
+        id: savedMessage.id,
+        senderId: user.id,
+        message: payload.message,
+        room: payload.room,
+        createdAt: savedMessage.createdAt,
+        // The receiverId is not broadcast to prevent leaking info to others in the room
+      });
 
     this.logger.log(
       `Message from ${user.email} to ${payload.receiverId} in room ${payload.room}`,

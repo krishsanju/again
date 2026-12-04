@@ -28,21 +28,23 @@ const keyAlgo = {
 
 const encryptionAlgo = 'AES-GCM';
 
-const storeKeys = async (keyPair) => {
+const getKeyStorageId = (userId) => (userId ? `userKeyPair:${userId}` : 'userKeyPair');
+
+const storeKeys = async (keyPair, userId) => {
   const db = await openDB();
   const tx = db.transaction(storeName, 'readwrite');
   const store = tx.objectStore(storeName);
-  await dbRequest(store, 'put', { id: 'userKeyPair', ...keyPair });
+  await dbRequest(store, 'put', { id: getKeyStorageId(userId), ...keyPair });
   return new Promise((resolve) => {
     tx.oncomplete = () => resolve();
   });
 };
 
-const loadKeys = async () => {
+const loadKeys = async (userId) => {
   const db = await openDB();
   const tx = db.transaction(storeName, 'readonly');
   const store = tx.objectStore(storeName);
-  const result = await dbRequest(store, 'get', 'userKeyPair');
+  const result = await dbRequest(store, 'get', getKeyStorageId(userId));
   return result ? { publicKey: result.publicKey, privateKey: result.privateKey } : null;
 };
 
@@ -50,11 +52,22 @@ const generateKeys = async () => {
   return window.crypto.subtle.generateKey(keyAlgo, true, ['deriveKey']);
 };
 
-const getOrGenerateKeys = async () => {
-  let keyPair = await loadKeys();
+const getOrGenerateKeys = async (userId, expectedPublicKey = null) => {
+  let keyPair = await loadKeys(userId);
+  if (!keyPair && userId && expectedPublicKey) {
+    // Migrate a legacy single-slot keypair only if it matches this user's published public key.
+    const legacyKeyPair = await loadKeys(null);
+    if (legacyKeyPair?.publicKey) {
+      const legacyExported = await exportPublicKey(legacyKeyPair.publicKey);
+      if (legacyExported === expectedPublicKey) {
+        await storeKeys(legacyKeyPair, userId);
+        return legacyKeyPair;
+      }
+    }
+  }
   if (!keyPair) {
     keyPair = await generateKeys();
-    await storeKeys(keyPair);
+    await storeKeys(keyPair, userId);
   }
   return keyPair;
 };
@@ -99,15 +112,21 @@ const encryptMessage = async (sharedKey, plaintext) => {
   ivAndCiphertext.set(iv);
   ivAndCiphertext.set(new Uint8Array(ciphertext), iv.length);
 
-  // Return as base64 string for easy transport
-  return btoa(String.fromCharCode.apply(null, ivAndCiphertext));
+  // Return as base64 string for easy transport without spreading large buffers on the call stack
+  let binary = '';
+  for (let i = 0; i < ivAndCiphertext.length; i += 1) {
+    binary += String.fromCharCode(ivAndCiphertext[i]);
+  }
+  return btoa(binary);
 };
 
-const decryptMessage = async (sharedKey, base64Ciphertext) => {
+const tryDecryptMessage = async (sharedKey, base64Ciphertext) => {
   try {
-    const ivAndCiphertext = new Uint8Array(
-      atob(base64Ciphertext).split('').map((c) => c.charCodeAt(0))
-    );
+    const raw = atob(base64Ciphertext);
+    const ivAndCiphertext = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i += 1) {
+      ivAndCiphertext[i] = raw.charCodeAt(i);
+    }
     const iv = ivAndCiphertext.slice(0, 12);
     const ciphertext = ivAndCiphertext.slice(12);
 
@@ -117,11 +136,16 @@ const decryptMessage = async (sharedKey, base64Ciphertext) => {
       ciphertext
     );
 
-    return new TextDecoder().decode(decrypted);
+    return { ok: true, plaintext: new TextDecoder().decode(decrypted) };
   } catch (e) {
     console.error('Decryption failed:', e);
-    return '...Could not decrypt message...';
+    return { ok: false, plaintext: '...Could not decrypt message...' };
   }
+};
+
+const decryptMessage = async (sharedKey, base64Ciphertext) => {
+  const result = await tryDecryptMessage(sharedKey, base64Ciphertext);
+  return result.plaintext;
 };
 
 const cryptoService = {
@@ -131,6 +155,7 @@ const cryptoService = {
   deriveSharedSecret,
   encryptMessage,
   decryptMessage,
+  tryDecryptMessage,
 };
 
 export default cryptoService;

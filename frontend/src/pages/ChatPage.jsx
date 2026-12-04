@@ -19,7 +19,7 @@ const getRoomName = (userId1, userId2) => {
 function ChatPage() {
   const { userId: otherUserId } = useParams();
   const { user } = useAuth();
-  const { socket } = useContext(SocketContext);
+  const { socket, isConnected } = useContext(SocketContext);
   const { keyPair, status: cryptoStatus } = useCrypto();
 
   const [messages, setMessages] = useState([]);
@@ -51,11 +51,17 @@ function ChatPage() {
 
   const decryptMessageContent = useCallback(
     async (message) => {
-      if (!keyPair || !otherUserId || message.senderId === user?.sub) {
-        return { ...message, decryptedContent: message.content, isEncrypted: false };
+      if (!keyPair || !otherUserId) {
+        return {
+          ...message,
+          decryptedContent: 'Error: Encryption keys are not ready.',
+          isEncrypted: true,
+        };
       }
 
-      const sharedKey = await chatService.getSharedKey(keyPair.privateKey, otherUserId);
+      const sharedKey = await chatService.getSharedKey(keyPair.privateKey, otherUserId, {
+        ownUserId: user?.sub,
+      });
       if (!sharedKey) {
         return {
           ...message,
@@ -64,37 +70,25 @@ function ChatPage() {
         };
       }
 
-      const decryptedContent = await cryptoService.decryptMessage(sharedKey, message.content);
-      return { ...message, decryptedContent, isEncrypted: true };
+      let result = await cryptoService.tryDecryptMessage(sharedKey, message.content);
+      if (!result.ok) {
+        // Peer may have rotated/published a new public key; refresh once before giving up.
+        const refreshedKey = await chatService.getSharedKey(keyPair.privateKey, otherUserId, {
+          forceRefresh: true,
+          ownUserId: user?.sub,
+        });
+        if (refreshedKey && refreshedKey !== sharedKey) {
+          result = await cryptoService.tryDecryptMessage(refreshedKey, message.content);
+        }
+      }
+
+      return { ...message, decryptedContent: result.plaintext, isEncrypted: true };
     },
     [keyPair, otherUserId, user?.sub]
   );
 
   useEffect(() => {
-    if (otherUserId && user?.sub && cryptoStatus === 'ready') {
-      const currentRoom = getRoomName(user.sub, otherUserId);
-      setRoom(currentRoom);
-
-      if (socket) {
-        socket.emit('joinRoom', { room: currentRoom });
-      }
-
-      const fetchHistory = async () => {
-        setLoading(true);
-        setError('');
-        try {
-          const response = await chatService.getChatHistory(otherUserId);
-          const decryptedHistory = await Promise.all(response.data.map(decryptMessageContent));
-          setMessages(decryptedHistory);
-        } catch (err) {
-          setError('Failed to load chat history.');
-          console.error(err);
-        } finally {
-          setLoading(false);
-        }
-      };
-      fetchHistory();
-    } else {
+    if (!otherUserId || !user?.sub || cryptoStatus !== 'ready' || !keyPair) {
       setMessages([]);
       setRoom(null);
       if (cryptoStatus === 'initializing') {
@@ -103,21 +97,86 @@ function ChatPage() {
       } else {
         setLoading(false);
       }
+      return;
     }
-  }, [otherUserId, user, socket, cryptoStatus, decryptMessageContent]);
+
+    let cancelled = false;
+    const currentRoom = getRoomName(user.sub, otherUserId);
+    setRoom(currentRoom);
+
+    const fetchHistory = async () => {
+      setLoading(true);
+      setError('');
+      try {
+        const response = await chatService.getChatHistory(otherUserId);
+        const decryptedHistory = await Promise.all(response.data.map(decryptMessageContent));
+        if (!cancelled) {
+          setMessages((prevMessages) => {
+            if (prevMessages.length === 0) return decryptedHistory;
+            const seenIds = new Set(decryptedHistory.map((m) => m.id).filter(Boolean));
+            const pendingRealtime = prevMessages.filter(
+              (m) => m.id && !seenIds.has(m.id) && (m.senderId === otherUserId || m.senderId === user.sub)
+            );
+            return [...decryptedHistory, ...pendingRealtime];
+          });
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setError('Failed to load chat history.');
+          console.error(err);
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    };
+
+    fetchHistory();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [otherUserId, user?.sub, cryptoStatus, keyPair, decryptMessageContent]);
+
+  useEffect(() => {
+    if (!socket || !room) return;
+
+    const joinCurrentRoom = () => {
+      socket.emit('joinRoom', { room });
+    };
+
+    if (socket.connected || isConnected) {
+      joinCurrentRoom();
+    }
+
+    socket.on('connect', joinCurrentRoom);
+    return () => {
+      socket.off('connect', joinCurrentRoom);
+    };
+  }, [socket, isConnected, room]);
 
   useEffect(() => {
     if (!socket) return;
 
     const handleReceiveMessage = async (newMessage) => {
-      if (newMessage.senderId === otherUserId) {
-        const decryptedMessage = await decryptMessageContent({
-          senderId: newMessage.senderId,
-          content: newMessage.message,
-          createdAt: new Date().toISOString(),
-        });
-        setMessages((prevMessages) => [...prevMessages, decryptedMessage]);
+      if (newMessage.senderId !== otherUserId || cryptoStatus !== 'ready' || !keyPair) {
+        return;
       }
+
+      const decryptedMessage = await decryptMessageContent({
+        id: newMessage.id,
+        senderId: newMessage.senderId,
+        content: newMessage.message,
+        createdAt: newMessage.createdAt || new Date().toISOString(),
+      });
+
+      setMessages((prevMessages) => {
+        if (decryptedMessage.id && prevMessages.some((m) => m.id === decryptedMessage.id)) {
+          return prevMessages;
+        }
+        return [...prevMessages, decryptedMessage];
+      });
     };
 
     socket.on('receiveMessage', handleReceiveMessage);
@@ -125,7 +184,7 @@ function ChatPage() {
     return () => {
       socket.off('receiveMessage', handleReceiveMessage);
     };
-  }, [socket, otherUserId, decryptMessageContent]);
+  }, [socket, otherUserId, cryptoStatus, keyPair, decryptMessageContent]);
 
   const handleMessageSent = (messageContent) => {
     const newMessage = {
@@ -200,6 +259,7 @@ function ChatPage() {
             <MessageInput
               receiverId={otherUserId}
               room={room}
+              cryptoReady={cryptoStatus === 'ready'}
               onMessageSent={handleMessageSent}
             />
           </>

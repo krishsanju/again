@@ -1,6 +1,7 @@
 import React, { createContext, useState, useEffect } from 'react';
 import cryptoService from '../services/cryptoService';
 import profileService from '../services/profileService';
+import chatService from '../services/chatService';
 import { useAuth } from './AuthContext';
 
 export const CryptoContext = createContext();
@@ -11,51 +12,58 @@ export const CryptoProvider = ({ children }) => {
   const [status, setStatus] = useState('initializing');
 
   useEffect(() => {
-    if (!isAuthenticated || !user) {
+    chatService.clearSharedKeyCache();
+
+    if (!isAuthenticated || !user?.sub) {
       setStatus('idle');
       setKeyPair(null);
       return;
     }
 
+    let cancelled = false;
+
     const initializeCrypto = async () => {
       setStatus('initializing');
-      try {
-        const keys = await cryptoService.getOrGenerateKeys();
-        setKeyPair(keys);
+      setKeyPair(null);
 
-        // Fetch user profile to check if public key needs to be published
-        const { data: profile } = await profileService.getProfile();
+      try {
+        let profile = null;
+        try {
+          const { data } = await profileService.getProfile();
+          profile = data;
+        } catch (error) {
+          if (!error.response || error.response.status !== 404) {
+            throw error;
+          }
+        }
+
+        const keys = await cryptoService.getOrGenerateKeys(user.sub, profile?.public_key);
         const exportedPublicKey = await cryptoService.exportPublicKey(keys.publicKey);
 
-        if (!profile.public_key || profile.public_key !== exportedPublicKey) {
+        if (!profile?.public_key || profile.public_key !== exportedPublicKey) {
           console.log('Publishing public key...');
           await profileService.updateProfile({ public_key: exportedPublicKey });
         }
-        
-        setStatus('ready');
+
+        if (!cancelled) {
+          setKeyPair(keys);
+          setStatus('ready');
+        }
       } catch (error) {
-        // Handle 404 if profile doesn't exist yet
-        if (error.response && error.response.status === 404) {
-          try {
-            const keys = await cryptoService.getOrGenerateKeys();
-            setKeyPair(keys);
-            const exportedPublicKey = await cryptoService.exportPublicKey(keys.publicKey);
-            console.log('Profile not found, creating with public key...');
-            await profileService.updateProfile({ public_key: exportedPublicKey });
-            setStatus('ready');
-          } catch (e) {
-             console.error('Failed to create profile with public key:', e);
-             setStatus('error');
-          }
-        } else {
+        if (!cancelled) {
           console.error('Crypto initialization failed:', error);
+          setKeyPair(null);
           setStatus('error');
         }
       }
     };
 
     initializeCrypto();
-  }, [isAuthenticated, user]);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isAuthenticated, user?.sub]);
 
   const value = { keyPair, status };
 

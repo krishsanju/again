@@ -1,26 +1,38 @@
 import React, { useState, useContext } from 'react';
 import { SocketContext } from '../context/SocketContext';
+import { useAuth } from '../context/AuthContext';
 import { useCrypto } from '../hooks/useCrypto';
 import chatService from '../services/chatService';
 import cryptoService from '../services/cryptoService';
 import './MessageInput.css';
 
-function MessageInput({ receiverId, room, onMessageSent }) {
+function MessageInput({ receiverId, room, cryptoReady, onMessageSent }) {
   const [message, setMessage] = useState('');
   const [sendError, setSendError] = useState('');
   const [sending, setSending] = useState(false);
-  const { socket } = useContext(SocketContext);
+  const { user } = useAuth();
+  const { socket, isConnected } = useContext(SocketContext);
   const { keyPair } = useCrypto();
+
+  const canSend = Boolean(keyPair && cryptoReady && room);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!message.trim() || !socket || !receiverId || !keyPair || sending) return;
+    if (!message.trim() || !receiverId || !canSend || sending) return;
+
+    if (!socket || (!socket.connected && !isConnected)) {
+      setSendError('Not connected to chat server. Please wait for reconnection.');
+      return;
+    }
 
     setSendError('');
     setSending(true);
 
     try {
-      const sharedKey = await chatService.getSharedKey(keyPair.privateKey, receiverId);
+      const sharedKey = await chatService.getSharedKey(keyPair.privateKey, receiverId, {
+        forceRefresh: true,
+        ownUserId: user?.sub,
+      });
       if (!sharedKey) {
         setSendError(
           'Unable to start encrypted chat — this colleague has not published an encryption key yet.'
@@ -60,14 +72,14 @@ function MessageInput({ receiverId, room, onMessageSent }) {
           className="message-input-field"
           value={message}
           onChange={(e) => setMessage(e.target.value)}
-          placeholder={keyPair ? 'Write an encrypted message...' : 'Initializing encryption keys...'}
+          placeholder={canSend ? 'Write an encrypted message...' : 'Initializing encryption keys...'}
           autoComplete="off"
-          disabled={!keyPair || sending}
+          disabled={!canSend || sending}
         />
         <button
           type="submit"
           className="message-send-button"
-          disabled={!keyPair || !message.trim() || sending}
+          disabled={!canSend || !message.trim() || sending}
           aria-label="Send message"
         >
           <span>Send</span>

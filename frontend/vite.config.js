@@ -10,6 +10,11 @@ export default defineConfig({
         target: process.env.VITE_API_URL || 'http://localhost:8085',
         changeOrigin: true,
       },
+      '/socket.io': {
+        target: process.env.VITE_API_URL || 'http://localhost:8085',
+        ws: true,
+        changeOrigin: true,
+      },
     },
   },
 })
