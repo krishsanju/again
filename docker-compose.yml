@@ -1,0 +1,47 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-dating_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dating_password}
+      POSTGRES_DB: ${POSTGRES_DB:-dating_app_dev}
+    ports:
+      - "${POSTGRES_PORT:-5435}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-dating_user} -d ${POSTGRES_DB:-dating_app_dev}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: ./backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PORT: 8085
+      DATABASE_URL: postgresql://${POSTGRES_USER:-dating_user}:${POSTGRES_PASSWORD:-dating_password}@db:5432/${POSTGRES_DB:-dating_app_dev}
+      JWT_SECRET: ${JWT_SECRET:-dating-app-dev-super-secret-jwt-key-change-in-production}
+      JWT_EXPIRATION: ${JWT_EXPIRATION:-7d}
+    ports:
+      - "${BACKEND_PORT:-8085}:8085"
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_URL: ${VITE_API_URL:-http://localhost:8085}
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "${FRONTEND_PORT:-5175}:80"
+
+volumes:
+  postgres_data:
+

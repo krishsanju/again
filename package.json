@@ -1,0 +1,19 @@
+{
+  "name": "dating-app",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Monorepo for the office Dating App",
+  "workspaces": [
+    "backend",
+    "frontend"
+  ],
+  "scripts": {
+    "dev": "concurrently \"npm:dev --workspace=frontend\" \"npm:start:dev --workspace=backend\"",
+    "test": "npm test --workspaces"
+  },
+  "author": "",
+  "license": "UNLICENSED",
+  "devDependencies": {
+    "concurrently": "^8.2.2"
+  }
+}
