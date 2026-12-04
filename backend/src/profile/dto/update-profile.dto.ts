@@ -18,4 +18,8 @@ export class UpdateProfileDto {
   @IsOptional()
   @IsString()
   work?: string;
+
+  @IsOptional()
+  @IsString()
+  public_key?: string;
 }

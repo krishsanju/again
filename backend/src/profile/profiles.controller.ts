@@ -22,6 +22,7 @@ export class ProfilesController {
       bio: profile.bio,
       interests: profile.interests,
       work: profile.work,
+      public_key: profile.public_key,
     };
   }
 

@@ -26,6 +26,9 @@ export class Profile {
   @Column({ type: 'varchar', nullable: true })
   work: string;
 
+  @Column({ type: 'text', nullable: true })
+  public_key: string;
+
   @OneToOne(() => User, (user) => user.profile)
   @JoinColumn({ name: 'user_id' })
   user: User;

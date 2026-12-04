@@ -4,4 +4,5 @@ export class PublicProfileDto {
   bio: string;
   interests: string[];
   work: string;
+  public_key: string;
 }

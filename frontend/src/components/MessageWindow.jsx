@@ -14,7 +14,7 @@ function MessageWindow({ messages, loading, error }) {
     scrollToBottom();
   }, [messages]);
 
-  if (loading) return <div>Loading messages...</div>;
+  if (loading) return <div>Loading secure chat...</div>;
   if (error) return <div style={{ color: 'red', padding: '1rem' }}>{error}</div>;
 
   return (
@@ -24,7 +24,7 @@ function MessageWindow({ messages, loading, error }) {
           key={msg.id || `msg-${index}`}
           className={`message-bubble ${msg.senderId === user.sub ? 'sent' : 'received'}`}
         >
-          {msg.content}
+          {msg.decryptedContent !== undefined ? msg.decryptedContent : 'Decrypting...'}
           <div className="message-meta">
             {msg.createdAt ? new Date(msg.createdAt).toLocaleTimeString() : new Date().toLocaleTimeString()}
           </div>
