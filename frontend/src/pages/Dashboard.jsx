@@ -23,6 +23,9 @@ function Dashboard() {
         <Link to="/directory">
           <button>Employee Directory</button>
         </Link>
+        <Link to="/chat">
+          <button>Chat</button>
+        </Link>
         <button onClick={handleLogout}>Logout</button>
       </div>
     </div>
