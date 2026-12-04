@@ -1,6 +1,6 @@
 import React from 'react';
 import { useAuth } from '../context/AuthContext';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
 
 function Dashboard() {
   const { logout } = useAuth();
@@ -16,7 +16,12 @@ function Dashboard() {
       <h2>Dashboard</h2>
       <p>Welcome to the main application!</p>
       <p>You are successfully logged in.</p>
-      <button onClick={handleLogout}>Logout</button>
+      <div style={{ marginTop: '1rem', display: 'flex', gap: '1rem', justifyContent: 'center' }}>
+        <Link to="/profile">
+          <button>My Profile</button>
+        </Link>
+        <button onClick={handleLogout}>Logout</button>
+      </div>
     </div>
   );
 }
