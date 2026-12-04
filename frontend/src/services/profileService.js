@@ -17,9 +17,18 @@ const updateProfile = (profileData) => {
   return api.put('/profile/me', profileData);
 };
 
+/**
+ * Fetches all public profiles.
+ * @returns {Promise} - The axios promise.
+ */
+const getAllProfiles = () => {
+  return api.get('/profiles');
+};
+
 const profileService = {
   getProfile,
   updateProfile,
+  getAllProfiles,
 };
 
 export default profileService;

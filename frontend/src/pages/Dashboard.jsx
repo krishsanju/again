@@ -20,6 +20,9 @@ function Dashboard() {
         <Link to="/profile">
           <button>My Profile</button>
         </Link>
+        <Link to="/directory">
+          <button>Employee Directory</button>
+        </Link>
         <button onClick={handleLogout}>Logout</button>
       </div>
     </div>

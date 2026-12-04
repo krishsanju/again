@@ -4,6 +4,8 @@ import Register from './pages/Register';
 import Login from './pages/Login';
 import Dashboard from './pages/Dashboard';
 import Profile from './pages/Profile';
+import EmployeeDirectory from './pages/EmployeeDirectory';
+import IndividualProfile from './pages/IndividualProfile';
 import ProtectedRoute from './components/ProtectedRoute';
 import { useAuth } from './context/AuthContext';
 import './App.css';
@@ -35,7 +37,8 @@ function App() {
         <Route element={<ProtectedRoute />}>
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/profile" element={<Profile />} />
-          {/* Future protected routes can be added here, e.g., /profile, /chat */}
+          <Route path="/directory" element={<EmployeeDirectory />} />
+          <Route path="/profiles/:userId" element={<IndividualProfile />} />
         </Route>
 
         {/* Fallback for unmatched routes */}
