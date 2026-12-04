@@ -1,23 +1,11 @@
 import { test, expect } from '../../fixtures/test';
 
-test.describe('API Authentication Endpoints', () => {
+test.describe('Authentication API', () => {
   test.describe('POST /api/register', () => {
-    test('should reject registration with an invalid email', async ({ api }) => {
+    test('should reject registration with a password shorter than 8 characters', async ({ api }) => {
       const response = await api.post('/api/register', {
         data: {
-          email: 'not-an-email',
-          password: 'validpassword123',
-        },
-      });
-      expect(response.status()).toBe(400);
-      const body = await response.json();
-      expect(body.message).toContain('email must be an email');
-    });
-
-    test('should reject registration with a short password', async ({ api }) => {
-      const response = await api.post('/api/register', {
-        data: {
-          email: 'test@example.com',
+          email: `test-${Date.now()}@example.com`,
           password: 'short',
         },
       });
@@ -26,15 +14,28 @@ test.describe('API Authentication Endpoints', () => {
       expect(body.message).toContain('Password must be at least 8 characters long');
     });
 
-    test('should reject registration with missing fields', async ({ api }) => {
+    test('should reject registration with an invalid email', async ({ api }) => {
       const response = await api.post('/api/register', {
         data: {
-          email: 'test@example.com',
+          email: 'not-a-valid-email',
+          password: 'valid-password-123',
         },
       });
       expect(response.status()).toBe(400);
       const body = await response.json();
-      expect(body.message).toContain('password should not be empty');
+      expect(body.message).toContain('email must be an email');
+    });
+
+    test('should reject registration with a missing password', async ({ api }) => {
+      const response = await api.post('/api/register', {
+        data: {
+          email: `test-${Date.now()}@example.com`,
+          password: '',
+        },
+      });
+      expect(response.status()).toBe(400);
+      const body = await response.json();
+      expect(body.message).toContain('Password must be at least 8 characters long');
     });
   });
 
@@ -42,7 +43,7 @@ test.describe('API Authentication Endpoints', () => {
     test('should reject login for a non-existent user', async ({ api }) => {
       const response = await api.post('/api/login', {
         data: {
-          email: `nonexistent-${Date.now()}@example.com`,
+          email: `non-existent-user-${Date.now()}@example.com`,
           password: 'any-password',
         },
       });
@@ -54,7 +55,7 @@ test.describe('API Authentication Endpoints', () => {
     test('should reject login with an invalid email format', async ({ api }) => {
       const response = await api.post('/api/login', {
         data: {
-          email: 'not-an-email',
+          email: 'invalid-email',
           password: 'any-password',
         },
       });

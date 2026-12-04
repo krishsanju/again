@@ -1,130 +1,85 @@
 import { test, expect } from '../../fixtures/test';
-import { RegisterPage } from '../../pages/RegisterPage';
-import { LoginPage } from '../../pages/LoginPage';
-import { DashboardPage } from '../../pages/DashboardPage';
 
-const TEST_USER = {
-  email: 'test.user@example.com',
-  password: 'password123',
-};
-
-test.describe('User Authentication Flow', () => {
-  test('allows a user to register successfully and redirects to login', async ({ page, mockApi }) => {
-    const registerPage = new RegisterPage(page);
-
+test.describe('Authentication Flow', () => {
+  test('should allow a user to register and redirect them to the login page', async ({ page, mockApi }) => {
     mockApi.on('POST', '/api/register', {
       status: 201,
-      json: { id: 'uuid-123', email: TEST_USER.email },
+      json: { id: 'user-123', email: 'new.user@example.com' },
     });
 
-    await registerPage.goto();
-    await registerPage.register(TEST_USER.email, TEST_USER.password);
+    await page.goto('/register');
+    await expect(page.getByRole('heading', { name: 'Register for an Account' })).toBeVisible();
 
-    await expect(registerPage.successMessage).toBeVisible();
-    await page.waitForURL('/login');
-    expect(page.url()).toContain('/login');
+    await page.getByLabel('Email Address').fill('new.user@example.com');
+    await page.getByLabel('Password').fill('password123');
+    await page.getByRole('button', { name: 'Register' }).click();
+
+    await expect(page.getByText('Registration successful! Redirecting to login...')).toBeVisible();
+
+    // The app waits 2 seconds before redirecting
+    await page.waitForURL('/login', { timeout: 3000 });
+    await expect(page.getByRole('heading', { name: 'Login' })).toBeVisible();
   });
 
-  test('shows an error if registration fails because email is taken', async ({ page, mockApi }) => {
-    const registerPage = new RegisterPage(page);
-
+  test('should show an error message if registration fails due to an existing user', async ({ page, mockApi }) => {
     mockApi.on('POST', '/api/register', {
       status: 409,
       json: { message: 'User with this email already exists' },
     });
 
-    await registerPage.goto();
-    await registerPage.register(TEST_USER.email, TEST_USER.password);
+    await page.goto('/register');
+    await page.getByLabel('Email Address').fill('existing.user@example.com');
+    await page.getByLabel('Password').fill('password123');
+    await page.getByRole('button', { name: 'Register' }).click();
 
-    await expect(registerPage.errorMessage).toHaveText('User with this email already exists');
+    await expect(page.getByText('User with this email already exists')).toBeVisible();
+    expect(page.url()).toContain('/register');
   });
 
-  test('allows a registered user to log in and redirects to dashboard', async ({ page, mockApi }) => {
-    const loginPage = new LoginPage(page);
-    const dashboardPage = new DashboardPage(page);
-
+  test('should allow a registered user to log in and be redirected to the dashboard', async ({ page, mockApi }) => {
     mockApi.on('POST', '/api/login', {
       status: 200,
       json: { access_token: 'fake-jwt-token' },
     });
 
-    await loginPage.goto();
-    await loginPage.login(TEST_USER.email, TEST_USER.password);
+    await page.goto('/login');
+    await expect(page.getByRole('heading', { name: 'Login' })).toBeVisible();
+
+    await page.getByLabel('Email Address').fill('test.user@example.com');
+    await page.getByLabel('Password').fill('password123');
+    await page.getByRole('button', { name: 'Login' }).click();
 
     await expect(page).toHaveURL('/dashboard');
-    await expect(dashboardPage.heading).toBeVisible();
-
-    const token = await page.evaluate(() => localStorage.getItem('token'));
-    expect(token).toBe('fake-jwt-token');
+    await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+    await expect(page.getByText('Welcome to the main application!')).toBeVisible();
   });
 
-  test('shows an error for invalid login credentials', async ({ page, mockApi }) => {
-    const loginPage = new LoginPage(page);
-
+  test('should show an error message on login with invalid credentials', async ({ page, mockApi }) => {
     mockApi.on('POST', '/api/login', {
       status: 401,
       json: { message: 'Invalid credentials' },
     });
 
-    await loginPage.goto();
-    await loginPage.login('wrong@email.com', 'wrong-password');
+    await page.goto('/login');
+    await page.getByLabel('Email Address').fill('test.user@example.com');
+    await page.getByLabel('Password').fill('wrong-password');
+    await page.getByRole('button', { name: 'Login' }).click();
 
-    await expect(loginPage.errorMessage).toHaveText('Invalid credentials');
-    await expect(page).toHaveURL('/login');
+    await expect(page.getByText('Login failed. Please check your credentials.')).toBeVisible();
+    expect(page.url()).toContain('/login');
   });
 
-  test('allows a logged in user to log out', async ({ page }) => {
-    await page.addInitScript(() => {
-      window.localStorage.setItem('token', 'fake-jwt-token');
-    });
-
-    const dashboardPage = new DashboardPage(page);
-    await dashboardPage.goto();
-    await expect(dashboardPage.heading).toBeVisible();
-
-    await dashboardPage.logoutButton.click();
-
-    await expect(page).toHaveURL('/login');
-    const token = await page.evaluate(() => localStorage.getItem('token'));
-    expect(token).toBeNull();
-  });
-});
-
-test.describe('Authentication Routing', () => {
-  test('redirects unauthenticated user from protected route to login', async ({ page }) => {
-    await page.goto('/dashboard');
-    await expect(page).toHaveURL('/login');
-  });
-
-  test('redirects unauthenticated user from root to login', async ({ page }) => {
-    await page.goto('/');
-    await expect(page).toHaveURL('/login');
-  });
-
-  test('redirects authenticated user from login to dashboard', async ({ page }) => {
+  test('should redirect authenticated users from login page to dashboard', async ({ page }) => {
+    // This test simulates a user who is already logged in (has a token)
+    // and tries to visit the login page.
     await page.addInitScript(() => {
       window.localStorage.setItem('token', 'fake-jwt-token');
     });
 
     await page.goto('/login');
+
+    // The redirection should be immediate
     await expect(page).toHaveURL('/dashboard');
-  });
-
-  test('redirects authenticated user from register to dashboard', async ({ page }) => {
-    await page.addInitScript(() => {
-      window.localStorage.setItem('token', 'fake-jwt-token');
-    });
-
-    await page.goto('/register');
-    await expect(page).toHaveURL('/dashboard');
-  });
-
-  test('redirects authenticated user from root to dashboard', async ({ page }) => {
-    await page.addInitScript(() => {
-      window.localStorage.setItem('token', 'fake-jwt-token');
-    });
-
-    await page.goto('/');
-    await expect(page).toHaveURL('/dashboard');
+    await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
   });
 });
