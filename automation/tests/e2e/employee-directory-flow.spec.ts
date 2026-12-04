@@ -33,9 +33,15 @@ test.describe('E2E Employee Directory Flow', () => {
     });
   });
 
-  test('should display a list of employee profiles and allow navigation', async ({ page }) => {
+  test('should display a list of employee profiles and allow navigation', async ({ page, mockApi }) => {
     const dashboardPage = new DashboardPage(page);
     const employeeDirectoryPage = new EmployeeDirectoryPage(page);
+
+    // Mock the individual profile endpoint to avoid unmocked call errors during navigation
+    mockApi.on('GET', `/api/profiles/user-id-1`, {
+      status: 200,
+      json: mockProfiles[0],
+    });
 
     // Start at the dashboard
     await dashboardPage.goto();
@@ -58,9 +64,8 @@ test.describe('E2E Employee Directory Flow', () => {
     await aliceProfileCard.click();
     await expect(page).toHaveURL('/profiles/user-id-1');
     
-    // Verify the placeholder content on the individual profile page
-    await expect(page.getByRole('heading', { name: 'Individual Profile' })).toBeVisible();
-    await expect(page.getByText('This is the profile page for user: user-id-1')).toBeVisible();
+    // The content of the individual profile page is tested in its own spec file.
+    // Here, we just confirm navigation was successful.
   });
 
   test('should show an error message if fetching profiles fails', async ({ page, mockApi }) => {

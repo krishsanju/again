@@ -25,10 +25,20 @@ const getAllProfiles = () => {
   return api.get('/profiles');
 };
 
+/**
+ * Fetches a specific user's public profile by their ID.
+ * @param {string} userId - The ID of the user.
+ * @returns {Promise} - The axios promise.
+ */
+const getProfileByUserId = (userId) => {
+  return api.get(`/profiles/${userId}`);
+};
+
 const profileService = {
   getProfile,
   updateProfile,
   getAllProfiles,
+  getProfileByUserId,
 };
 
 export default profileService;
