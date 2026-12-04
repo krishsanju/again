@@ -1,9 +1,13 @@
-import { IsString, IsNotEmpty } from 'class-validator';
+import { IsString, IsNotEmpty, IsUUID } from 'class-validator';
 
 export class SendMessageDto {
   @IsString()
   @IsNotEmpty()
   room: string;
+
+  @IsUUID()
+  @IsNotEmpty()
+  receiverId: string;
 
   @IsString()
   @IsNotEmpty()

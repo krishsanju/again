@@ -6,9 +6,11 @@ import {
   UpdateDateColumn,
   BeforeInsert,
   OneToOne,
+  OneToMany,
 } from 'typeorm';
 import * as bcrypt from 'bcrypt';
 import { Profile } from '../profile/profile.entity';
+import { Message } from '../chat/message.entity';
 
 @Entity('users')
 export class User {
@@ -23,6 +25,12 @@ export class User {
 
   @OneToOne(() => Profile, (profile) => profile.user, { cascade: true })
   profile: Profile;
+
+  @OneToMany(() => Message, (message) => message.sender)
+  sentMessages: Message[];
+
+  @OneToMany(() => Message, (message) => message.receiver)
+  receivedMessages: Message[];
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamp' })
   createdAt: Date;

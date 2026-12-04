@@ -21,6 +21,7 @@ test.describe('API Chat WebSockets', () => {
   let token1: string;
   let token2: string;
   let user1Id: string;
+  let user2Id: string;
 
   let socket1: Socket;
   let socket2: Socket;
@@ -38,6 +39,8 @@ test.describe('API Chat WebSockets', () => {
     // Register and login user 2
     const reg2Res = await api.post('/api/register', { data: user2 });
     expect(reg2Res.ok()).toBe(true);
+    const reg2Body = await reg2Res.json();
+    user2Id = reg2Body.id;
     const login2Res = await api.post('/api/login', { data: user2 });
     expect(login2Res.ok()).toBe(true);
     token2 = (await login2Res.json()).access_token;
@@ -123,7 +126,7 @@ test.describe('API Chat WebSockets', () => {
     const messagePromise = waitForEvent<{ senderId: string; message: string; room: string }>(socket2, 'receiveMessage');
 
     // User 1 sends a message
-    socket1.emit('sendMessage', { room, message });
+    socket1.emit('sendMessage', { room, message, receiverId: user2Id });
 
     // Assert that user 2 received the message from user 1
     const received = await messagePromise;

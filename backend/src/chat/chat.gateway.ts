@@ -13,6 +13,7 @@ import { WsAuthGuard } from './ws-auth.guard';
 import { JoinRoomDto } from './dto/join-room.dto';
 import { SendMessageDto } from './dto/send-message.dto';
 import { User } from '../users/user.entity';
+import { ChatService } from './chat.service';
 
 @UseGuards(WsAuthGuard)
 @WebSocketGateway({
@@ -26,6 +27,8 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
   private readonly logger = new Logger(ChatGateway.name);
 
+  constructor(private readonly chatService: ChatService) {}
+
   handleConnection(client: Socket) {
     const user: User = client['user'];
     this.logger.log(`Client connected: ${client.id} (User: ${user.email})`);
@@ -34,9 +37,9 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
   handleDisconnect(client: Socket) {
     const user: User = client['user'];
     if (user) {
-        this.logger.log(`Client disconnected: ${client.id} (User: ${user.email})`);
+      this.logger.log(`Client disconnected: ${client.id} (User: ${user.email})`);
     } else {
-        this.logger.log(`Client disconnected: ${client.id}`);
+      this.logger.log(`Client disconnected: ${client.id}`);
     }
   }
 
@@ -52,13 +55,18 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
   }
 
   @SubscribeMessage('sendMessage')
-  handleMessage(
+  async handleMessage(
     @ConnectedSocket() client: Socket,
     @MessageBody(new ValidationPipe()) payload: SendMessageDto,
-  ): void {
+  ): Promise<void> {
     const user: User = client['user'];
 
-    // TODO: Persist the encrypted message to the database (as per DATE-18)
+    // Persist the encrypted message to the database
+    await this.chatService.createMessage(
+      user.id,
+      payload.receiverId,
+      payload.message,
+    );
 
     // Broadcast the message to other clients in the room.
     // The sender's own client will handle displaying their sent message.
@@ -66,10 +74,11 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
       senderId: user.id,
       message: payload.message,
       room: payload.room,
+      // The receiverId is not broadcast to prevent leaking info to others in the room
     });
 
     this.logger.log(
-      `Message from ${user.email} to room ${payload.room}`,
+      `Message from ${user.email} to ${payload.receiverId} in room ${payload.room}`,
     );
   }
 }
