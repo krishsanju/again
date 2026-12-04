@@ -11,6 +11,10 @@ export class ProfileService {
     private readonly profileRepository: Repository<Profile>,
   ) {}
 
+  async findAll(): Promise<Profile[]> {
+    return this.profileRepository.find();
+  }
+
   async findProfileByUserId(userId: string): Promise<Profile> {
     const profile = await this.profileRepository.findOne({
       where: { user_id: userId },
